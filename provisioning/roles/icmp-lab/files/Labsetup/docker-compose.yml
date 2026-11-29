@@ -25,6 +25,9 @@ services:
       - ALL
     sysctls:
       - net.ipv4.conf.all.accept_redirects=1
+      - net.ipv4.conf.default.accept_redirects=1
+      - net.ipv4.conf.all.secure_redirects=0
+      - net.ipv4.conf.default.secure_redirects=0
     privileged: true
     volumes:
       - ./scripts:/scripts:ro
@@ -32,6 +35,7 @@ services:
       net-10.9.0.0:
         ipv4_address: 10.9.0.5
     command: bash -c "
+                  sysctl -w net.ipv4.conf.all.accept_redirects=1 net.ipv4.conf.eth0.accept_redirects=1 net.ipv4.conf.all.secure_redirects=0 net.ipv4.conf.eth0.secure_redirects=0 >/dev/null 2>&1;
                   ip route add 192.168.60.0/24 via 10.9.0.11 &&
                   exec python3 /scripts/victim_client.py
              "
