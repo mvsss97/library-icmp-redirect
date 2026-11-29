@@ -1,0 +1,42 @@
+# SEED Lab "ICMP Redirect Attack" pour CyberRangeCZ.
+#
+# Toute la pile Docker tourne sur la VM seed. Les six machines du TP (victime,
+# attaquant, routeur malveillant, routeur legitime, et deux hotes du reseau
+# 192.168.60.0/24) sont des conteneurs sur deux reseaux Docker INTERNES a la VM,
+# jamais exposes sur le reseau de la sandbox. L'eleve agit depuis la VM.
+
+name: library-icmp-redirect
+
+hosts:
+  - name: seed
+    base_box:
+      image: seed
+      mgmt_user: ubuntu
+    flavor: m1.large
+
+routers:
+  - name: router
+    base_box:
+      image: debian-12-x86_64
+      mgmt_user: debian
+    flavor: m1.medium
+
+wan:
+  name: internet-connection
+  cidr: 100.100.100.0/24
+
+networks:
+  - name: lab-switch
+    cidr: 10.1.33.0/24
+
+net_mappings:
+  - host: seed
+    network: lab-switch
+    ip: 10.1.33.10
+
+router_mappings:
+  - router: router
+    network: lab-switch
+    ip: 10.1.33.1
+
+groups: []

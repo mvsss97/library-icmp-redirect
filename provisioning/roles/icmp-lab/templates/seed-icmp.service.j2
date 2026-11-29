@@ -1,0 +1,19 @@
+[Unit]
+Description=SEED ICMP redirect lab containers
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ icmp_compose_dir }}
+ExecStartPre=/usr/bin/docker-compose -p {{ icmp_compose_project }} config --quiet
+ExecStart=/usr/bin/docker-compose -p {{ icmp_compose_project }} up -d --remove-orphans
+ExecReload=/usr/bin/docker-compose -p {{ icmp_compose_project }} up -d --remove-orphans
+ExecStop=/usr/bin/docker-compose -p {{ icmp_compose_project }} down --remove-orphans
+TimeoutStartSec=900
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

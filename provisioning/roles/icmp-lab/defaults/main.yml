@@ -1,0 +1,20 @@
+---
+icmp_lab_user: seed
+icmp_lab_home: "/home/{{ icmp_lab_user }}/lab"
+icmp_install_root: /opt/seed-icmp
+icmp_compose_dir: "{{ icmp_install_root }}/Labsetup"
+icmp_compose_project: seed-icmp
+
+icmp_victim_ip: 10.9.0.5
+icmp_dest_ip: 192.168.60.5
+icmp_real_gw: 10.9.0.11
+icmp_mal_gw: 10.9.0.111
+icmp_flag_channel_port: 7070
+
+# Flag propre a la sandbox, injecte en memoire du bot de la victime (jamais sur
+# disque ni dans l'environnement du conteneur). Capturable uniquement en reussissant
+# l'attaque ICMP redirect (le trafic passe alors par le routeur malveillant).
+icmp_flag_capture: LocalIcmpCaptureFlag
+
+# L'eleve a besoin de Docker pour jouer l'attaquant et observer les conteneurs.
+icmp_grant_docker: true

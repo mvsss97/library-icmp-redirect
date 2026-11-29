@@ -1,0 +1,10 @@
+# Variable APG : la plateforme genere une valeur DIFFERENTE par sandbox (par
+# eleve) et la stocke comme reponse attendue du niveau « variant_answers ».
+#
+# Ce secret est injecte en memoire du bot de la victime et envoye en continu a
+# 192.168.60.5. On ne peut le lire qu'en detournant le trafic de la victime par
+# le routeur malveillant, c'est-a-dire en reussissant l'attaque ICMP redirect.
+
+flag_capture:
+  type: password
+  length: 16

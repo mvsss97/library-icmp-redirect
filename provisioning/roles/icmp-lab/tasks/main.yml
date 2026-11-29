@@ -1,0 +1,159 @@
+---
+- name: Refuse to modify the management account
+  ansible.builtin.assert:
+    that:
+      - icmp_lab_user != (ansible_user | default('root'))
+    fail_msg: "The student account must differ from the topology management account."
+
+# ------------------------------------------------------------------ pile Docker
+- name: Create the root-owned lab installation directory
+  ansible.builtin.file:
+    path: "{{ icmp_compose_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the Docker Compose lab sources
+  ansible.builtin.copy:
+    src: Labsetup/
+    dest: "{{ icmp_compose_dir }}/"
+    owner: root
+    group: root
+    directory_mode: "0755"
+    mode: preserve
+  notify: Restart ICMP lab
+
+- name: Set the Compose project name
+  ansible.builtin.copy:
+    dest: "{{ icmp_compose_dir }}/.env"
+    content: |
+      COMPOSE_PROJECT_NAME={{ icmp_compose_project }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart ICMP lab
+
+# ------------------------------------------------------------------ service
+- name: Install the ICMP lab systemd unit
+  ansible.builtin.template:
+    src: seed-icmp.service.j2
+    dest: /etc/systemd/system/seed-icmp.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart ICMP lab
+
+- name: Apply changed runtime files before validation
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the ICMP lab
+  ansible.builtin.systemd:
+    name: seed-icmp.service
+    state: started
+    enabled: true
+    daemon_reload: true
+
+# ------------------------------------------------------------------ attente des conteneurs
+- name: Wait for the six containers to run
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, inspect, -f, '{{ "{{" }}.State.Running{{ "}}" }}', "{{ item }}"]
+  loop:
+    - victim-10.9.0.5
+    - attacker-10.9.0.105
+    - malicious-router-10.9.0.111
+    - host-192.168.60.5
+    - host-192.168.60.6
+    - router
+  register: icmp_running
+  retries: 30
+  delay: 2
+  until:
+    - icmp_running.stdout is defined
+    - icmp_running.stdout == "true"
+  changed_when: false
+
+- name: Wait for the destination TCP sink to listen (192.168.60.5)
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, exec, host-192.168.60.5, sh, -c, "ss -ltn | grep -q ':{{ icmp_flag_channel_port }}'"]
+  register: icmp_sink_ready
+  retries: 30
+  delay: 2
+  until: icmp_sink_ready.rc == 0
+  changed_when: false
+
+- name: Verify the malicious router carries Scapy
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, exec, malicious-router-10.9.0.111, python3, -c, "import scapy; print(scapy.__version__)"]
+  register: icmp_scapy
+  retries: 10
+  delay: 2
+  until: icmp_scapy.rc == 0
+  changed_when: false
+
+- name: Confirm the victim routes the destination via the legitimate router at first
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, exec, victim-10.9.0.5, ip, route, get, "{{ icmp_dest_ip }}"]
+  register: icmp_route0
+  changed_when: false
+  failed_when: icmp_real_gw not in icmp_route0.stdout
+
+# ------------------------------------------------------------------ flag de la sandbox
+- name: Inject this sandbox's capture flag into the victim (memory only)
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, exec, victim-10.9.0.5, sh, -c, "umask 077; printf %s '{{ icmp_flag_capture }}' > /run/icmp-flag"]
+  changed_when: true
+  no_log: true
+
+- name: Wait for the victim's client to consume (and erase) the flag file
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, exec, victim-10.9.0.5, sh, -c, "test ! -e /run/icmp-flag && pgrep -f victim_client.py >/dev/null"]
+  register: icmp_consumed
+  retries: 30
+  delay: 2
+  until: icmp_consumed.rc == 0
+  changed_when: false
+
+# ------------------------------------------------------------------ guide etudiant
+- name: Create the student lab directory
+  ansible.builtin.file:
+    path: "{{ icmp_lab_home }}"
+    state: directory
+    owner: "{{ icmp_lab_user }}"
+    group: "{{ icmp_lab_user }}"
+    mode: "0755"
+
+- name: Install the student quick-start guide
+  ansible.builtin.copy:
+    src: lab/README.txt
+    dest: "{{ icmp_lab_home }}/README.txt"
+    owner: "{{ icmp_lab_user }}"
+    group: "{{ icmp_lab_user }}"
+    mode: "0644"
+    force: false
+
+# ------------------------------------------------------------------ acces Docker pour l'eleve
+- name: Grant the student Docker access (needed to play the attacker and observe)
+  when: icmp_grant_docker | bool
+  ansible.builtin.user:
+    name: "{{ icmp_lab_user }}"
+    groups: docker
+    append: true
+
+# ------------------------------------------------------------------ preuve de bout en bout
+- name: Run the full ICMP redirect + capture from the malicious router
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, exec, -i, malicious-router-10.9.0.111, python3, -]
+  args:
+    stdin: "{{ lookup('file', 'verify/icmp_capture.py') }}"
+  register: icmp_capture
+  changed_when: false
+  no_log: true
+
+- name: Assert the ICMP redirect MITM captures this sandbox's secret
+  ansible.builtin.assert:
+    that:
+      - "('CAPTURED:' + icmp_flag_capture) in (icmp_capture.stdout | default(''))"
+    fail_msg: "The ICMP redirect MITM capture did not return the expected sandbox secret."
+    quiet: true
+  no_log: true

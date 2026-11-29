@@ -1,0 +1,72 @@
+---
+- name: Define ICMP lab packages
+  ansible.builtin.set_fact:
+    hosts_packages:
+      - python3
+      - nano
+      - vim
+
+- name: Check for the Docker CLI at the stable system path
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: hosts_docker_cli
+
+- name: Check for Docker Compose at the stable system path
+  ansible.builtin.stat:
+    path: /usr/bin/docker-compose
+  register: hosts_compose_cli
+
+- name: Add missing container runtime packages
+  ansible.builtin.set_fact:
+    hosts_packages: >-
+      {{ hosts_packages
+         + ([] if hosts_docker_cli.stat.exists else ['docker.io'])
+         + ([] if hosts_compose_cli.stat.exists else ['docker-compose']) }}
+
+- name: List installed packages
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${db:Status-Abbrev} ${Package}\n"]
+  register: hosts_dpkg
+  changed_when: false
+
+- name: Find missing ICMP lab packages
+  ansible.builtin.set_fact:
+    hosts_missing_packages: >-
+      {{ hosts_packages
+         | difference(hosts_dpkg.stdout_lines
+         | select('match', '^.i')
+         | map('split')
+         | map('last')
+         | list) }}
+
+- name: Install missing ICMP lab packages
+  when: hosts_missing_packages | length > 0
+  block:
+    - name: Update APT cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 600
+
+    - name: Install lab packages
+      ansible.builtin.apt:
+        name: "{{ hosts_missing_packages }}"
+        state: present
+        lock_timeout: 600
+
+- name: Enable and start Docker
+  ansible.builtin.service:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Verify Docker Compose
+  ansible.builtin.command: /usr/bin/docker-compose version
+  changed_when: false
+
+- name: Pre-pull the SEED base image (best effort)
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, pull, "handsonsecurity/seed-ubuntu:large"]
+  register: hosts_pull
+  changed_when: "'Downloaded newer image' in hosts_pull.stdout"
+  failed_when: false

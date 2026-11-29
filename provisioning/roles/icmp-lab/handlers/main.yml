@@ -1,0 +1,7 @@
+---
+- name: Restart ICMP lab
+  ansible.builtin.systemd:
+    name: seed-icmp.service
+    state: restarted
+    enabled: true
+    daemon_reload: true
