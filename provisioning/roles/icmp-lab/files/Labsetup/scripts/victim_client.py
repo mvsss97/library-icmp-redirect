@@ -13,6 +13,7 @@ import time
 FLAGFILE = "/run/icmp-flag"
 DEST_IP = "192.168.60.5"
 DEST_PORT = 7070
+SRC_PORT = 44444  # port source fixe : le paquet declencheur est ainsi previsible
 
 flag = None
 for _ in range(180):
@@ -35,11 +36,19 @@ if not flag:
 message = ("icmp-mitm-secret:%s\n" % flag).encode("utf-8")
 
 while True:
+    conn = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    conn.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
-        conn = socket.create_connection((DEST_IP, DEST_PORT), timeout=3)
+        conn.bind(("", SRC_PORT))
+        conn.settimeout(3)
+        conn.connect((DEST_IP, DEST_PORT))
         conn.sendall(message)
         time.sleep(0.3)
-        conn.close()
     except OSError:
         pass
-    time.sleep(4)
+    finally:
+        try:
+            conn.close()
+        except OSError:
+            pass
+    time.sleep(3)
