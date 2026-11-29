@@ -1,0 +1,8 @@
+# Inventaire : la VM « seed » est le runner lui-même (connexion locale).
+all:
+  children:
+    hosts:
+      hosts:
+        seed:
+          ansible_connection: local
+    routers: {}

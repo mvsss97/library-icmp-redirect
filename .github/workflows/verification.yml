@@ -1,0 +1,72 @@
+name: Verification
+
+on:
+  push:
+    branches: [verification]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verification-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANSIBLE_FORCE_COLOR: "0"
+  ANSIBLE_RETRY_FILES_ENABLED: "0"
+  ANSIBLE_STDOUT_CALLBACK: default
+  PY_COLORS: "0"
+
+jobs:
+  static:
+    name: Syntaxe, compose, Ansible
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Outils
+        run: pip install -q "ansible==9.*" PyYAML
+      - name: Controles statiques
+        run: bash ci/static.sh
+
+  application:
+    name: Redirection ICMP et capture du secret
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Monter la pile et capturer le secret via la redirection
+        run: bash ci/integration.sh
+
+  provisioning:
+    name: Playbook Ansible complet sur VM simulee
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer Ansible
+        run: pip install -q "ansible==9.*"
+      - name: Flag de la sandbox
+        run: echo '{"flag_capture":"CiIcmpFlagProv"}' > answers.json
+      - name: Jouer le playbook
+        run: |
+          (cd provisioning && ansible-galaxy install -r requirements.yml -p roles > /dev/null)
+          ansible-playbook provisioning/playbook.yml -i ci/inventory.yml -e @answers.json -vv
+      - name: Verifications sur l'instance provisionnee
+        env:
+          FLAG_CAPTURE: CiIcmpFlagProv
+        run: bash ci/provisioned_checks.sh
+      - name: Diagnostic en cas d'echec
+        if: failure()
+        run: |
+          sudo systemctl status seed-icmp --no-pager -l 2>&1 | head -40 || true
+          sudo docker ps -a || true
+          sudo docker exec victim-10.9.0.5 ip route show cache 2>&1 | head || true
+          sudo docker logs victim-10.9.0.5 2>&1 | tail -30 || true
