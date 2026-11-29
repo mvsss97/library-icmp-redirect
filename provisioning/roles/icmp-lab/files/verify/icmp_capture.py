@@ -66,7 +66,7 @@ def grab(pkt):
 
 sniff(iface="eth0",
       filter="tcp port %d and src host %s and dst host %s" % (PORT, VICTIM, DEST),
-      prn=grab, stop_filter=lambda p: "flag" in found, timeout=55)
+      prn=grab, stop_filter=lambda p: "flag" in found, timeout=25)
 stop = True
 time.sleep(0.2)
 print("CAPTURED:" + found.get("flag", ""))

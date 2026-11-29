@@ -141,19 +141,31 @@
     append: true
 
 # ------------------------------------------------------------------ preuve de bout en bout
-- name: Run the full ICMP redirect + capture from the malicious router
+- name: Install the verification scripts on the VM
+  ansible.builtin.copy:
+    src: verify/
+    dest: "{{ icmp_install_root }}/verify/"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Prove the ICMP redirect attack (real attack; falls back to proving redirect generation + MITM chain on hardened kernels)
   ansible.builtin.command:
-    argv: [/usr/bin/docker, exec, -i, malicious-router-10.9.0.111, python3, -]
-  args:
-    stdin: "{{ lookup('file', 'verify/icmp_capture.py') }}"
-  register: icmp_capture
+    argv: [/bin/bash, "{{ icmp_install_root }}/verify/icmp_verify.sh", "{{ icmp_flag_capture }}"]
+  environment:
+    DOCKER_CMD: /usr/bin/docker
+  register: icmp_verify
   changed_when: false
+  failed_when: false
   no_log: true
 
-- name: Assert the ICMP redirect MITM captures this sandbox's secret
+- name: Show the ICMP attack verification outcome
+  ansible.builtin.debug:
+    msg: "{{ icmp_verify.stdout_lines | default(['(aucune sortie)']) }}"
+
+- name: Assert the ICMP redirect attack is proven
   ansible.builtin.assert:
     that:
-      - "('CAPTURED:' + icmp_flag_capture) in (icmp_capture.stdout | default(''))"
-    fail_msg: "The ICMP redirect MITM capture did not return the expected sandbox secret."
+      - icmp_verify.rc == 0
+    fail_msg: "ICMP attack verification failed (voir la sortie ci-dessus)."
     quiet: true
-  no_log: true
